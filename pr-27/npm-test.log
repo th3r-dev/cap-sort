@@ -1,0 +1,43 @@
+
+> cap-sort@0.3.2 test
+> node --test src/*.test.ts
+
+✔ stop: WebM chunks land in order, the duration is patched in place, files move into the vault (3.793291ms)
+✔ stop: MP4 is moved as written, with no patch and no MP3 folder (1.259625ms)
+✔ crash: the next launch finishes the file, timing it from the last write (23.998667ms)
+✔ crash: recovery leaves alone a recording that started after it began (0.918541ms)
+✔ crash: a recording that never got a chunk is dropped; a name that's taken gets a suffix (23.275083ms)
+✔ a failed write is reported once and finish() refuses, leaving the files for recovery (24.465167ms)
+✔ MP3 format: the audio is the recording, saved flat and recovered after a crash (23.855375ms)
+✔ T-2 getRemote throws a clear error without electron.remote (1.2795ms)
+✔ T-5 scaleRect maps preview pixels to source pixels (0.481333ms)
+✔ T-6 scaleRect normalises reversed drags and clamps to the source (0.083791ms)
+✔ T-7 scaleRect rounds size down to even numbers (0.063583ms)
+✔ T-8 scaleRect returns null for a click or a tiny drag (0.076291ms)
+✔ T-12 fileName uses local time, zero-padded (0.748ms)
+✔ T-13/T-14 pickMimeType prefers AV1, then VP9, VP8, then default; adds Opus with audio (0.123417ms)
+✔ T-15 joinPath trims slashes and handles an empty folder (0.114541ms)
+✔ T-21 formatElapsed shows mm:ss (0.072167ms)
+✔ errText handles Error objects and remote string rejections (0.125333ms)
+✔ T-22 videoBitrate: medium quality, clamped (0.080667ms)
+✔ T-23 helperName per platform (0.053875ms)
+✔ T-24 FrameParser reassembles frames split at any byte (0.29275ms)
+✔ T-25 FrameParser rejects a corrupt header (0.066083ms)
+✔ pickMimeType for MP4 prefers H.264 + AAC, then Opus, then VP9, then bare MP4 (0.095417ms)
+✔ outputPaths: flat without MP3, a folder per recording with MP3 (0.09275ms)
+✔ Mp3Writer turns a second of sine into MP3 frames (82.407833ms)
+✔ addWebmDuration adds an 8-byte Duration to Info and says where it is (0.30575ms)
+✔ addWebmDuration gives up on anything that isn't a MediaRecorder WebM header (0.08275ms)
+✔ webmDuration is milliseconds in timecode-scale units, float64 big-endian (0.048167ms)
+✔ tarHeader makes a tar that tar(1) can list (12.623792ms)
+-rw-r--r--  0 0      0     3000001 11 Dec 23:10 cap-20261211-120000.mp4
+-rw-r--r--  0 0      0      300113 16 Nov 16:15 demo-kitten.webm
+✔ writeTar packs real recordings that tar(1) extracts byte for byte, and never overwrites (132.012ms)
+ℹ tests 29
+ℹ suites 0
+ℹ pass 29
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 337.274125
