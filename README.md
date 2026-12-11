@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-    <img src="docs/assets/logo-light.svg" alt="cap-sort" width="300" height="64">
+    <source media="(prefers-color-scheme: dark)" srcset="https://th3r-dev.github.io/cap-sort/assets/logo-dark.svg">
+    <img src="https://th3r-dev.github.io/cap-sort/assets/logo-light.svg" alt="cap-sort" width="300" height="64">
   </picture>
 </p>
 
