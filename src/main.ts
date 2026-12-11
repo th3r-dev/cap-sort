@@ -3,10 +3,10 @@ import { openCapture, record, type Recording } from "./capture.ts";
 import { electronRemote, fs } from "./node.ts";
 import { LINKS, PickerModal, iconLink, type Choice, type Helper } from "./picker.ts";
 import { TempRecording, recover, type Patch } from "./store.ts";
-import { FORMATS, errText, fileName, formatElapsed, helperName, type Format, type Remote } from "./util.ts";
+import { FORMATS, errText, fileName, formatElapsed, helperName, writeTar, type Format, type Remote } from "./util.ts";
 
-export interface Settings { folder: string; showCursor: boolean; mic: boolean; systemAudio: boolean; fps: number; embed: boolean; format: Format; mp3: boolean }
-const DEFAULTS: Settings = { folder: "Recordings", showCursor: true, mic: true, systemAudio: true, fps: 30, embed: true, format: "mp4", mp3: false };
+export interface Settings { folder: string; showCursor: boolean; mic: boolean; systemAudio: boolean; fps: number; embed: boolean; format: Format; mp3: boolean; tar: boolean }
+const DEFAULTS: Settings = { folder: "Recordings", showCursor: true, mic: true, systemAudio: true, fps: 30, embed: true, format: "mp4", mp3: false, tar: false };
 
 /** Release that holds the prebuilt cursor helpers (built by .github/workflows/helper.yml). */
 const HELPER_RELEASE = "https://github.com/th3r-dev/cap-sort/releases/download/helper-v0.1.0";
@@ -15,6 +15,7 @@ export default class CapSort extends Plugin {
 	declare settings: Settings;
 	private rec?: Recording;
 	private temp?: TempRecording;
+	private tarNext = false;
 	private statusEl?: HTMLElement;
 	private timer?: number;
 	private ribbon!: HTMLElement;
@@ -77,6 +78,7 @@ export default class CapSort extends Plugin {
 			throw e;
 		}
 		this.temp = temp;
+		this.tarNext = c.tar;
 		void cap.ended.then(() => { if (this.rec) void this.stop(); }); // window closed, display unplugged
 
 		const t0 = Date.now();
@@ -99,15 +101,16 @@ export default class CapSort extends Plugin {
 	}
 
 	private async stop() {
-		const rec = this.rec, temp = this.temp;
+		const rec = this.rec, temp = this.temp, tar = this.tarNext;
 		if (!rec || !temp) return;
 		this.cleanup();
 		try {
 			let early: unknown;
 			const ms = await rec.stop().catch((e: unknown) => { early = e; return undefined; });
 			const paths = await temp.finish(ms); // an encoder failure still keeps what came before it
+			if (tar) await this.packOrWarn(paths);
 			const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-			if (this.settings.embed && view) view.editor.replaceSelection(paths.map((p) => `![[${p}]]\n`).join(""));
+			if (this.settings.embed && view) view.editor.replaceSelection(paths.map((p) => `${p.endsWith(".tar") ? "" : "!"}[[${p}]]\n`).join(""));
 			new Notice(early ? `Recording stopped early (${errText(early)}). Saved ${paths.join(" and ")}` : `Saved ${paths.join(" and ")}`);
 		} catch (e) {
 			new Notice(`Couldn't save recording: ${errText(e)}`);
@@ -120,6 +123,7 @@ export default class CapSort extends Plugin {
 	private async recover() {
 		try {
 			const paths = await recover(this.app.vault.adapter, this.patch, this.tmpDir());
+			if (paths.length && this.settings.tar) await this.packOrWarn(paths);
 			if (paths.length) new Notice(`cap-sort recovered an unfinished recording: ${paths.join(", ")}`, 0);
 		} catch (e) {
 			new Notice(`cap-sort couldn't recover an unfinished recording: ${errText(e)}`);
@@ -132,6 +136,26 @@ export default class CapSort extends Plugin {
 		const file = await fs().promises.open(`${base}/${path}`, "r+");
 		try { await file.write(bytes, 0, bytes.length, offset); } finally { await file.close(); }
 	};
+
+	/** Adds the .tar to `paths` on success. The recording is already saved, so a failure only warns. */
+	private async packOrWarn(paths: string[]) {
+		try {
+			paths.push(await this.pack(paths));
+		} catch (e) {
+			new Notice(`Saved ${paths.join(" and ")}, but couldn't make the .tar: ${errText(e)}`);
+		}
+	}
+
+	/**
+	 * Packs the saved files into `<first file>.tar` beside them and returns its vault path.
+	 * ponytail: a recovered recording follows the current "Tar too" setting, not the picker choice it was started with.
+	 */
+	private async pack(paths: string[]): Promise<string> {
+		const base = (this.app.vault.adapter as FileSystemAdapter).getBasePath();
+		const tar = paths[0].replace(/\.[^./]+$/, ".tar");
+		await writeTar(fs(), `${base}/${tar}`, paths.map((p) => `${base}/${p}`));
+		return tar;
+	}
 
 	/** While recording, hovering an action icon shows what is being captured. */
 	private hoverPreview(el: HTMLElement, stream: MediaStream) {
@@ -212,6 +236,7 @@ class CapSortSettings extends PluginSettingTab {
 					{ name: "Microphone", control: { type: "toggle", key: "mic", defaultValue: DEFAULTS.mic } },
 					{ name: "System audio", desc: "Sound from apps. macOS 13+ and Windows.", control: { type: "toggle", key: "systemAudio", defaultValue: DEFAULTS.systemAudio } },
 					{ name: "MP3 too", desc: "Saves the sound as an MP3 next to a silent video, in one folder.", visible: video, control: { type: "toggle", key: "mp3", defaultValue: DEFAULTS.mp3 } },
+					{ name: "Tar too", desc: "Also packs the recording into one .tar file next to it.", control: { type: "toggle", key: "tar", defaultValue: DEFAULTS.tar } },
 				],
 			},
 			{

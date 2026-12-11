@@ -3,7 +3,7 @@ import { listSources, type Source } from "./capture.ts";
 import type { Settings } from "./main.ts";
 import { FORMATS, errText, type Format, type Rect, type Remote, type Size } from "./util.ts";
 
-export interface Choice { source: Source; showCursor: boolean; mic: boolean; systemAudio: boolean; format: Format; mp3: boolean; rect?: Rect; preview?: Size }
+export interface Choice { source: Source; showCursor: boolean; mic: boolean; systemAudio: boolean; format: Format; mp3: boolean; tar: boolean; rect?: Rect; preview?: Size }
 export interface Helper { path: string; exists(): boolean; download(): Promise<void> }
 type Tab = "screen" | "window" | "region";
 
@@ -49,10 +49,11 @@ export class PickerModal extends Modal {
 	private systemAudio: boolean;
 	private format: Format;
 	private mp3: boolean;
+	private tar: boolean;
 
 	constructor(app: App, private remote: Remote, cfg: Settings, private helper: Helper, private onPick: (c: Choice) => void) {
 		super(app);
-		({ showCursor: this.showCursor, mic: this.mic, systemAudio: this.systemAudio, format: this.format, mp3: this.mp3 } = cfg);
+		({ showCursor: this.showCursor, mic: this.mic, systemAudio: this.systemAudio, format: this.format, mp3: this.mp3, tar: this.tar } = cfg);
 	}
 
 	onOpen() {
@@ -81,6 +82,7 @@ export class PickerModal extends Modal {
 		this.toggle(opts, "Microphone", ["mic", "mic-off"], this.mic, (v) => { this.mic = v; this.refresh(); });
 		this.toggle(opts, "System audio", ["volume-2", "volume-x"], this.systemAudio, (v) => { this.systemAudio = v; this.refresh(); });
 		const mp3Too = this.toggle(opts, "MP3 too", ["file-audio", "file-x"], this.mp3, (v) => (this.mp3 = v));
+		this.toggle(opts, "Tar too", ["archive", "archive-x"], this.tar, (v) => (this.tar = v));
 		const fmt = opts.createEl("select", { cls: "dropdown cap-sort-format", attr: { "aria-label": "Format" } });
 		for (const [value, text] of Object.entries(FORMATS)) fmt.createEl("option", { value, text });
 		fmt.value = this.format;
@@ -100,7 +102,7 @@ export class PickerModal extends Modal {
 		this.recordBtn.onclick = () => {
 			if (!this.picked) return;
 			this.close();
-			this.onPick({ source: this.picked, showCursor: this.showCursor, mic: this.mic, systemAudio: this.systemAudio, format: this.format, mp3: this.mp3, rect: this.rect, preview: this.preview });
+			this.onPick({ source: this.picked, showCursor: this.showCursor, mic: this.mic, systemAudio: this.systemAudio, format: this.format, mp3: this.mp3, tar: this.tar, rect: this.rect, preview: this.preview });
 		};
 
 		void this.show(this.tab);

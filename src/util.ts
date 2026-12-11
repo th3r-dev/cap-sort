@@ -1,5 +1,6 @@
 // Pure helpers, kept free of Obsidian/Electron imports so `node --test` can run them.
 import { Mp3Encoder } from "@breezystack/lamejs";
+import type * as Fs from "fs";
 
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Size { w: number; h: number }
@@ -265,3 +266,59 @@ const even = (v: number) => Math.floor(v / 2) * 2;
 
 /** @electron/remote rejects with plain strings, not Error objects. */
 export const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/**
+ * One 512-byte ustar header for a regular file. The bytes follow, padded to 512 with `tarPad`;
+ * two zero blocks end the archive.
+ * ponytail: an 11-digit octal size caps an entry at 8 GiB; a PAX size record would lift that.
+ */
+export function tarHeader(name: string, size: number, mtimeMs: number): Uint8Array {
+	const h = new Uint8Array(512);
+	const enc = new TextEncoder();
+	const put = (s: string, at: number) => h.set(enc.encode(s), at);
+	const oct = (n: number, len: number) => Math.floor(n).toString(8).padStart(len - 1, "0") + "\0";
+	const bytes = enc.encode(name);
+	if (bytes.length > 100) throw new Error(`file name too long for tar: ${name}`);
+	if (size >= 8 ** 11) throw new Error(`${name} is over 8 GiB, too big for tar`);
+	h.set(bytes, 0);
+	put(oct(0o644, 8), 100);
+	put(oct(0, 8), 108);
+	put(oct(0, 8), 116);
+	put(oct(size, 12), 124);
+	put(oct(mtimeMs / 1000, 12), 136);
+	put(" ".repeat(8), 148);
+	put("0", 156);
+	put("ustar\x0000", 257);
+	put(oct(h.reduce((a, b) => a + b, 0), 7) + " ", 148);
+	return h;
+}
+
+/** Zero bytes after a file's data, up to the next 512-byte block. */
+export const tarPad = (size: number): number => (512 - (size % 512)) % 512;
+
+/**
+ * Streams `files` (absolute paths) into a new tar at `tarPath`, one chunk at a time, so a multi-GB
+ * recording is never held in memory. Refuses to overwrite, and removes a half-written tar on failure.
+ */
+export async function writeTar(fs: typeof Fs, tarPath: string, files: string[]): Promise<void> {
+	const out = await fs.promises.open(tarPath, "wx");
+	try {
+		for (const f of files) {
+			const { size, mtimeMs } = await fs.promises.stat(f);
+			await out.write(tarHeader(f.slice(f.lastIndexOf("/") + 1), size, mtimeMs));
+			let n = 0;
+			for await (const chunk of fs.createReadStream(f) as AsyncIterable<Buffer>) {
+				await out.write(chunk);
+				n += chunk.length;
+			}
+			if (n !== size) throw new Error(`${f} changed size while it was packed`);
+			await out.write(new Uint8Array(tarPad(size)));
+		}
+		await out.write(new Uint8Array(1024));
+		await out.close();
+	} catch (e) {
+		await out.close().catch(() => {});
+		await fs.promises.rm(tarPath, { force: true });
+		throw e;
+	}
+}
