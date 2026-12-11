@@ -195,15 +195,25 @@ class CapSortSettings extends PluginSettingTab {
 	constructor(app: App, private plugin: CapSort) { super(app, plugin); }
 
 	getSettingDefinitions(): SettingDefinitionItem[] {
+		// Cursor, frame rate and "MP3 too" only mean something when there is video, as in the picker.
+		const video = () => this.plugin.settings.format !== "mp3";
 		return [
-			{ name: "Folder", desc: "Vault folder for recordings. Created if missing.", control: { type: "text", key: "folder", placeholder: "Recordings", defaultValue: DEFAULTS.folder } },
-			{ name: "Show cursor by default", desc: "You can still change it in the picker before each recording.", control: { type: "toggle", key: "showCursor", defaultValue: DEFAULTS.showCursor } },
-			{ name: "Record microphone", desc: "On by default. You can change it in the picker too.", control: { type: "toggle", key: "mic", defaultValue: DEFAULTS.mic } },
-			{ name: "Record system audio", desc: "Sound from apps. Works on macOS 13+ and Windows.", control: { type: "toggle", key: "systemAudio", defaultValue: DEFAULTS.systemAudio } },
-			{ name: "Format", desc: "MP4 (H.264) uses the hardware encoder: far less CPU on long recordings, and it plays everywhere. WebM (AV1) gives smaller files but works the CPU harder. MP3 records audio only, no video. You can change it in the picker too.", control: { type: "dropdown", key: "format", options: FORMATS, defaultValue: DEFAULTS.format } },
-			{ name: "Also save audio as MP3", desc: "Splits each video recording into a silent video and an MP3, saved together in a folder named after the recording. Not needed with the MP3 format.", control: { type: "toggle", key: "mp3", defaultValue: DEFAULTS.mp3 } },
-			{ name: "Frame rate", control: { type: "dropdown", key: "fps", options: { "15": "15 fps", "30": "30 fps", "60": "60 fps" }, defaultValue: String(DEFAULTS.fps) } },
-			{ name: "Embed in active note", desc: "Insert ![[recording]] at the cursor when you stop.", control: { type: "toggle", key: "embed", defaultValue: DEFAULTS.embed } },
+			// Where a recording goes.
+			{ name: "Folder", desc: "Created if missing.", control: { type: "text", key: "folder", placeholder: "Recordings", defaultValue: DEFAULTS.folder } },
+			{ name: "Embed in note", desc: "Adds ![[recording]] at the cursor when you stop.", control: { type: "toggle", key: "embed", defaultValue: DEFAULTS.embed } },
+			{
+				// What the picker starts with. Same names as the picker's own controls.
+				type: "group",
+				heading: "Picker defaults",
+				items: [
+					{ name: "Format", desc: "MP4 plays everywhere and is lightest on the CPU. WebM files are smaller. MP3 is sound only.", control: { type: "dropdown", key: "format", options: FORMATS, defaultValue: DEFAULTS.format } },
+					{ name: "Frame rate", visible: video, control: { type: "dropdown", key: "fps", options: { "15": "15 fps", "30": "30 fps", "60": "60 fps" }, defaultValue: String(DEFAULTS.fps) } },
+					{ name: "Cursor", desc: "Turning it off downloads a small helper once.", visible: video, control: { type: "toggle", key: "showCursor", defaultValue: DEFAULTS.showCursor } },
+					{ name: "Microphone", control: { type: "toggle", key: "mic", defaultValue: DEFAULTS.mic } },
+					{ name: "System audio", desc: "Sound from apps. macOS 13+ and Windows.", control: { type: "toggle", key: "systemAudio", defaultValue: DEFAULTS.systemAudio } },
+					{ name: "MP3 too", desc: "Saves the sound as an MP3 next to a silent video, in one folder.", visible: video, control: { type: "toggle", key: "mp3", defaultValue: DEFAULTS.mp3 } },
+				],
+			},
 			{
 				type: "group",
 				heading: "Support",
@@ -230,5 +240,6 @@ class CapSortSettings extends PluginSettingTab {
 		const s = this.plugin.settings as unknown as Record<string, unknown>;
 		s[key] = key === "fps" ? Number(value) : key === "folder" ? String(value).trim() : value;
 		await this.plugin.saveData(this.plugin.settings);
+		if (key === "format") this.update(); // re-evaluates which rows are visible
 	}
 }
