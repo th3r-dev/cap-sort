@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FrameParser, Mp3Writer, addWebmDuration, errText, fileName, formatElapsed, getRemote, helperName, joinPath, outputPaths, pickMimeType, scaleRect, videoBitrate, webmDuration } from "./util.ts";
+import { FrameParser, Mp3Writer, addWebmDuration, errText, fileName, formatElapsed, getRemote, helperName, joinPath, outputPaths, pickMimeType, scaleRect, tarHeader, tarPad, videoBitrate, writeTar, webmDuration } from "./util.ts";
 
 void test("T-2 getRemote throws a clear error without electron.remote", () => {
 	assert.throws(() => getRemote(() => ({})), /desktop Obsidian/);
@@ -151,4 +151,45 @@ void test("addWebmDuration gives up on anything that isn't a MediaRecorder WebM 
 void test("webmDuration is milliseconds in timecode-scale units, float64 big-endian", () => {
 	assert.equal(Buffer.from(webmDuration(5000, 1_000_000)).readDoubleBE(0), 5000);
 	assert.equal(Buffer.from(webmDuration(5000, 1_000)).readDoubleBE(0), 5_000_000);
+});
+
+void test("tarHeader makes a tar that tar(1) can list", async () => {
+	const { mkdtempSync, writeFileSync } = await import("node:fs");
+	const { execFileSync } = await import("node:child_process");
+	const { tmpdir } = await import("node:os");
+	const data = new TextEncoder().encode("hello");
+	const h = tarHeader("cap-1.mp4", data.length, Date.UTC(2026, 0, 1));
+	assert.equal(h.length, 512);
+	const sum = h.reduce((a, b, i) => a + (i >= 148 && i < 156 ? 32 : b), 0);
+	assert.equal(parseInt(new TextDecoder().decode(h.subarray(148, 154)), 8), sum);
+	const file = `${mkdtempSync(`${tmpdir()}/cap-sort-`)}/t.tar`;
+	writeFileSync(file, Buffer.concat([h, data, new Uint8Array(tarPad(data.length) + 1024)]));
+	assert.match(execFileSync("tar", ["-tvf", file]).toString(), /\s5\s.*cap-1\.mp4/);
+	assert.equal(execFileSync("tar", ["-xOf", file]).toString(), "hello");
+	assert.throws(() => tarHeader("x".repeat(101), 1, 0), /too long/);
+	assert.equal(tarPad(512), 0);
+	assert.equal(tarPad(5), 507);
+});
+
+void test("writeTar packs real recordings that tar(1) extracts byte for byte, and never overwrites", async () => {
+	const fs = await import("node:fs");
+	const { execFileSync } = await import("node:child_process");
+	const { tmpdir } = await import("node:os");
+	const dir = fs.mkdtempSync(`${tmpdir()}/cap-sort-`);
+	const big = `${dir}/cap-20261211-120000.mp4`;
+	fs.writeFileSync(big, Buffer.from(Array.from({ length: 3_000_001 }, (_, i) => (i * 31) % 251)));
+	const files = [big, "docs/assets/demo-kitten.webm"].map((f) => fs.realpathSync(f));
+	const tar = `${dir}/out.tar`;
+	await writeTar(fs, tar, files);
+	const blocks = files.reduce((n, f) => n + 512 + fs.statSync(f).size + tarPad(fs.statSync(f).size), 1024);
+	assert.equal(fs.statSync(tar).size, blocks);
+	const listing = execFileSync("tar", ["-tvf", tar]).toString();
+	console.log(listing.trim());
+	const out = fs.mkdtempSync(`${tmpdir()}/cap-sort-x-`);
+	execFileSync("tar", ["-xf", tar, "-C", out]);
+	for (const f of files) assert.ok(fs.readFileSync(f).equals(fs.readFileSync(`${out}/${f.slice(f.lastIndexOf("/") + 1)}`)), f);
+	await assert.rejects(writeTar(fs, tar, files), /EEXIST/);
+	assert.equal(fs.statSync(tar).size, blocks);
+	await assert.rejects(writeTar(fs, `${dir}/missing.tar`, [`${dir}/nope.mp4`]), /ENOENT/);
+	assert.equal(fs.existsSync(`${dir}/missing.tar`), false);
 });
